@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:alpine
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: httpsms
       POSTGRES_PASSWORD: dbpassword

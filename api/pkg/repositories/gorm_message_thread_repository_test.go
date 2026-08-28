@@ -40,7 +40,11 @@ func (pool *messageThreadTestConnPool) ExecContext(_ context.Context, query stri
 	return driver.RowsAffected(1), nil
 }
 
-func (messageThreadTestConnPool) QueryContext(context.Context, string, ...any) (*sql.Rows, error) {
+func (pool *messageThreadTestConnPool) QueryContext(_ context.Context, query string, args ...any) (*sql.Rows, error) {
+	pool.statements = append(pool.statements, messageThreadTestStatement{
+		query: query,
+		args:  append([]any(nil), args...),
+	})
 	return nil, errors.New("unexpected QueryContext")
 }
 

@@ -21,11 +21,11 @@ export const useAppStore = defineStore('app', () => {
     }
     return {
       url,
-      env: publicConfig.appEnv,
-      appDownloadUrl: publicConfig.appDownloadUrl,
-      documentationUrl: publicConfig.appDocumentationUrl,
-      githubUrl: publicConfig.appGithubUrl,
-      name: publicConfig.appName,
+      env: publicConfig.appEnv || '',
+      appDownloadUrl: publicConfig.appDownloadUrl || '',
+      documentationUrl: publicConfig.appDocumentationUrl || '',
+      githubUrl: publicConfig.appGithubUrl || '',
+      name: publicConfig.appName || '',
     }
   })
 

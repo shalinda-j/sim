@@ -30,6 +30,14 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
+        // Voice call requests from the gateway API
+        val callId = remoteMessage.data[Constants.KEY_CALL_ID]
+        if (callId != null) {
+            // Fail closed: never execute remote cellular-call commands in production.
+            Timber.w("ignored disabled remote voice-call command [%s]", callId)
+            return
+        }
+
         val messageID = remoteMessage.data[Constants.KEY_MESSAGE_ID]
         if (messageID == null)  {
             Timber.e("cannot get message id from notification data with key [${Constants.KEY_MESSAGE_ID}]")
@@ -48,7 +56,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
      */
     override fun onNewToken(token: String) {
         initTimber()
-        Timber.d("Refreshed token: $token")
+        Timber.d("FCM registration token refreshed")
 
         // If you want to send messages to this application instance or
         // manage this apps subscriptions on the server side, send the
@@ -80,8 +88,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         }.start()
     }
 
+
     private fun scheduleJob(messageID: String) {
-        // [START dispatch_job]
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -102,7 +110,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         // [END dispatch_job]
     }
     private fun sendRegistrationToServer(token: String) {
-        Timber.d("sendRegistrationTokenToServer($token)")
+        Timber.d("sending refreshed FCM registration token to server")
         Settings.setFcmTokenAsync(this, token)
 
         if (Settings.isLoggedIn(this)) {

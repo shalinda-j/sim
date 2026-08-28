@@ -3,6 +3,11 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
+ARG API_BASE_URL
+ARG APP_URL
+ENV API_BASE_URL=${API_BASE_URL}
+ENV APP_URL=${APP_URL}
+
 COPY package.json pnpm-lock.yaml ./
 
 # Install pnpm

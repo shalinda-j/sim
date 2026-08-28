@@ -82,6 +82,24 @@ import (
 	gormLogger "gorm.io/gorm/logger"
 )
 
+// Voice calls remain disabled until the command protocol is durable end-to-end
+// and has been verified on a physical dual-SIM Android device.
+const voiceCallsEnabled = false
+const voiceCallListenersEnabled = false
+const voiceCallSchemaEnabled = false
+
+type dependencyPing func(context.Context) error
+
+func readinessCheck(ctx context.Context, postgresPing dependencyPing, redisPing dependencyPing) error {
+	if err := postgresPing(ctx); err != nil {
+		return fmt.Errorf("postgres readiness: %w", err)
+	}
+	if err := redisPing(ctx); err != nil {
+		return fmt.Errorf("redis readiness: %w", err)
+	}
+	return nil
+}
+
 // Container is used to resolve services at runtime
 type Container struct {
 	projectID            string
@@ -96,6 +114,7 @@ type Container struct {
 	userRistrettoCache   *ristretto.Cache[string, entities.AuthContext]
 	phoneRistrettoCache  *ristretto.Cache[string, *entities.Phone]
 	inMemoryCache        cache.Cache
+	redisClient          *redis.Client
 }
 
 // NewLiteContainer creates a Container without any routes or listeners
@@ -117,6 +136,12 @@ func NewContainer(projectID string, version string) (container *Container) {
 
 	container.RegisterMessageListeners()
 	container.RegisterMessageRoutes()
+	if voiceCallsEnabled {
+		container.RegisterCallRoutes()
+	}
+	if voiceCallListenersEnabled {
+		container.RegisterCallListeners()
+	}
 	container.RegisterAttachmentRoutes()
 	container.RegisterBulkMessageRoutes()
 
@@ -177,6 +202,23 @@ func (container *Container) App() (app *fiber.App) {
 
 	// Health check endpoint registered before middleware for reliable Docker health checks
 	app.Get("/health", func(c fiber.Ctx) error {
+		return c.SendStatus(fiber.StatusOK)
+	})
+	app.Get("/ready", func(c fiber.Ctx) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		sqlDB, err := container.DB().DB()
+		if err != nil {
+			return c.Status(fiber.StatusServiceUnavailable).SendString("postgres unavailable")
+		}
+		err = readinessCheck(
+			ctx,
+			sqlDB.PingContext,
+			func(ctx context.Context) error { return container.RedisClient().Ping(ctx).Err() },
+		)
+		if err != nil {
+			return c.Status(fiber.StatusServiceUnavailable).SendString("dependencies unavailable")
+		}
 		return c.SendStatus(fiber.StatusOK)
 	})
 
@@ -414,6 +456,12 @@ ALTER TABLE discords ADD CONSTRAINT IF NOT EXISTS uni_discords_server_id CHECK (
 		container.logger.Fatal(stacktrace.Propagatef(err, "cannot migrate %T", &entities.PhoneAPIKey{}))
 	}
 
+	if voiceCallSchemaEnabled {
+		if err = db.AutoMigrate(&entities.Call{}); err != nil {
+			container.logger.Fatal(stacktrace.Propagatef(err, "cannot migrate %T", &entities.Call{}))
+		}
+	}
+
 	return container.db
 }
 
@@ -442,6 +490,14 @@ func (container *Container) InMemoryCache() cache.Cache {
 // Cache creates a new instance of cache.Cache
 func (container *Container) Cache() cache.Cache {
 	container.logger.Debug("creating cache.Cache")
+	return cache.NewRedisCache(container.Tracer(), container.RedisClient())
+}
+
+// RedisClient returns the shared Redis client used by cache and readiness checks.
+func (container *Container) RedisClient() *redis.Client {
+	if container.redisClient != nil {
+		return container.redisClient
+	}
 	opt, err := redis.ParseURL(os.Getenv("REDIS_URL"))
 	if err != nil {
 		container.logger.Fatal(stacktrace.Propagatef(err, "cannot parse redis url [%s]", os.Getenv("REDIS_URL")))
@@ -453,6 +509,7 @@ func (container *Container) Cache() cache.Cache {
 	}
 
 	redisClient := redis.NewClient(opt)
+	container.redisClient = redisClient
 
 	// Enable tracing instrumentation.
 	if err = redisotel.InstrumentTracing(redisClient); err != nil {
@@ -464,7 +521,7 @@ func (container *Container) Cache() cache.Cache {
 		container.logger.Fatal(stacktrace.Propagatef(err, "cannot instrument redis metrics"))
 	}
 
-	return cache.NewRedisCache(container.Tracer(), redisClient)
+	return container.redisClient
 }
 
 // FirebaseAuthClient creates a new instance of auth.Client
@@ -1184,6 +1241,19 @@ func (container *Container) EventsHandler() (handler *handlers.EventsHandler) {
 	)
 }
 
+// RegisterCallListeners registers event listeners for listeners.CallListener.
+func (container *Container) RegisterCallListeners() {
+	container.logger.Debug(fmt.Sprintf("registering listeners for %T", listeners.CallListener{}))
+	_, routes := listeners.NewCallListener(
+		container.Logger(),
+		container.Tracer(),
+		container.CallService(),
+	)
+	for event, handler := range routes {
+		container.EventDispatcher().Subscribe(event, handler)
+	}
+}
+
 // RegisterMessageListeners registers event listeners for listeners.MessageListener
 func (container *Container) RegisterMessageListeners() {
 	container.logger.Debug(fmt.Sprintf("registering listners for %T", listeners.MessageListener{}))
@@ -1631,6 +1701,43 @@ func (container *Container) PhoneAPIKeyService() (service *services.PhoneAPIKeyS
 	)
 }
 
+// CallHandler creates a new instance of handlers.CallHandler
+func (container *Container) CallHandler() (h *handlers.CallHandler) {
+	container.logger.Debug(fmt.Sprintf("creating %T", h))
+	return handlers.NewCallHandler(
+		container.Logger(),
+		container.Tracer(),
+		container.CallService(),
+		container.CallHandlerValidator(),
+	)
+}
+
+// CallHandlerValidator creates a call request validator.
+func (container *Container) CallHandlerValidator() *validators.CallHandlerValidator {
+	return validators.NewCallHandlerValidator()
+}
+
+// CallService creates a new instance of services.CallService
+func (container *Container) CallService() (service *services.CallService) {
+	container.logger.Debug(fmt.Sprintf("creating %T", service))
+	return services.NewCallService(
+		container.Logger(),
+		container.Tracer(),
+		container.CallRepository(),
+		container.NotificationService(),
+	)
+}
+
+// CallRepository creates a new instance of repositories.CallRepository
+func (container *Container) CallRepository() repositories.CallRepository {
+	container.logger.Debug("creating GORM repositories.CallRepository")
+	return repositories.NewGormCallRepository(
+		container.Logger(),
+		container.Tracer(),
+		container.DB(),
+	)
+}
+
 // NotificationService creates a new instance of services.PhoneNotificationService
 func (container *Container) NotificationService() (service *services.PhoneNotificationService) {
 	container.logger.Debug(fmt.Sprintf("creating %T", service))
@@ -1643,6 +1750,13 @@ func (container *Container) NotificationService() (service *services.PhoneNotifi
 		container.MessageSendScheduleRepository(),
 		container.EventDispatcher(),
 	)
+}
+
+// RegisterCallRoutes registers routes for the /calls prefix
+func (container *Container) RegisterCallRoutes() {
+	container.logger.Debug(fmt.Sprintf("registering [%T] routes", &handlers.CallHandler{}))
+	container.CallHandler().RegisterPhoneAPIKeyRoutes(container.App(), container.PhoneAPIKeyMiddleware(), container.AuthenticatedMiddleware())
+	container.CallHandler().RegisterRoutes(container.App(), container.AuthenticatedMiddleware())
 }
 
 // RegisterMessageRoutes registers routes for the /messages prefix

@@ -88,6 +88,24 @@ export interface EntitiesDiscord {
   user_id: string;
 }
 
+export interface EntitiesCall {
+  /** @example "32343a19-da5e-4b1b-a767-3298a73703cb" */
+  id: string;
+  /** @example "+180****0199" */
+  owner: string;
+  /** @example "+180****0100" */
+  contact: string;
+  /** @example "queued" */
+  status: 'queued' | 'dialing' | 'completed' | 'failed';
+  /** @example "outgoing" */
+  direction: string;
+  /** @example "SIM1" */
+  sim: string;
+  error_code?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface EntitiesHeartbeat {
   /** @example true */
   charging: boolean;

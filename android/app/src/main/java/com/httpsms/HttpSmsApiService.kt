@@ -257,10 +257,11 @@ class HttpSmsApiService(private val apiKey: String, private val baseURL: URI) {
         return true
     }
 
+
     fun updateFcmToken(phoneNumber: String, sim: String, fcmToken: String): Triple<Phone?, String?, String?> {
         val body = """
             {
-              "fcm_token": "$fcmToken",
+               "fcm_token": "$fcmToken",
               "phone_number": "$phoneNumber",
               "sim": "$sim"
             }
@@ -276,16 +277,16 @@ class HttpSmsApiService(private val apiKey: String, private val baseURL: URI) {
         try {
             val response = client.newCall(request).execute()
             if (!response.isSuccessful) {
-                Timber.e("error response [${response.body?.string()}] with code [${response.code}] while updating FCM token [$fcmToken] with apiKey [$apiKey]")
+                Timber.e("error response [${response.body?.string()}] with code [${response.code}] while updating FCM token")
                 response.close()
                 if (response.code == 401) {
-                    Timber.e("invalid API key [$apiKey]")
+                    Timber.e("invalid API key")
                     return Triple(null, "Cannot validate the API key. Check if it is correct and try again.", null)
                 }
                 return Triple(null,null, "Cannot login to the server, Make sure the phone number is in international format e.g +18005550100")
             }
 
-            Timber.i("FCM token submitted correctly with API key [$apiKey] and server url [$baseURL]" )
+            Timber.i("FCM token submitted successfully to server [$baseURL]")
             val payload = ResponsePhone.fromJson(response.body!!.string())?.data
             response.close()
             return Triple(payload, null, null)

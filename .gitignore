@@ -16,3 +16,6 @@ SECURITY_AUDIT_REPORT.md
 .output
 .agents/
 skills-lock.json
+
+deploy/.env
+deploy/secrets/

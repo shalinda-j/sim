@@ -268,7 +268,7 @@ object Settings {
             .getDefaultSharedPreferences(context)
             .getString(this.SETTINGS_API_KEY,null)
 
-        Timber.d("SETTINGS_API_KEY: [$apiKey]")
+        Timber.d("API key loaded from settings: [${apiKey != null}]")
         return apiKey
     }
 

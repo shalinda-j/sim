@@ -170,6 +170,7 @@ async function logout() {
           <template #prepend><v-icon :icon="mdiPlus" /></template>
           <v-list-item-title>New Message</v-list-item-title>
         </v-list-item>
+
         <v-list-item v-if="phonesStore.owner" :to="{ name: 'bulk-messages' }">
           <template #prepend
             ><v-icon :icon="mdiCommentTextMultipleOutline"
