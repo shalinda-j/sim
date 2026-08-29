@@ -1,7 +1,8 @@
+# pnpm 11 reads build-approval from here (the package.json "pnpm" field is ignored).
+# These packages ship postinstall/build scripts that Nuxt/Vite need at build time.
 allowBuilds:
   '@firebase/util': true
   '@parcel/watcher': true
   esbuild: true
   protobufjs: true
   unrs-resolver: true
-  vue-demi: true

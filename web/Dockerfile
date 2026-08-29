@@ -8,12 +8,13 @@ ARG APP_URL
 ENV API_BASE_URL=${API_BASE_URL}
 ENV APP_URL=${APP_URL}
 
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# Install pnpm
-RUN npm install -g pnpm
+# Pin the package manager used by the verified local build. Git hooks are not
+# installed inside the isolated Docker build context.
+RUN npm install -g pnpm@11.13.1
 
-RUN pnpm install
+RUN HUSKY=0 pnpm install --frozen-lockfile
 
 COPY . .
 RUN pnpm run generate
